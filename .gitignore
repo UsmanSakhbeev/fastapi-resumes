@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+dist/
+build/
+
+# Virtual env
+.venv/
+venv/
+env/
+
+# Config / secrets
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tests / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Type checkers / linters
+.mypy_cache/
+.pytype/
+.ruff_cache/
+
+# Logs
+*.log
+logs/
+
+# Databases (на всякий случай для локалки)
+*.sqlite3
+
+# Docker (локальные оверрайды/данные)
+docker-compose.override.yml
+docker-data/
+
+# Node (если фронт в том же репо)
+node_modules/
+
+# pyenv / uv
+.python-version
+uv.lock
