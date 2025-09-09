@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Login – Resumes</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Sign in</h1>
+    <p class="small">Use any email & password. You can <strong>Register</strong> first or just <strong>Login</strong> if уже есть аккаунт.</p>
+
+    <div class="row">
+      <div>
+        <label>Email</label>
+        <input id="email" class="input" type="email" placeholder="you@example.com">
+      </div>
+      <div>
+        <label>Password</label>
+        <input id="password" class="input" type="password" placeholder="••••••••">
+      </div>
+    </div>
+
+    <div style="margin-top:12px; display:flex; gap:8px;">
+      <button id="register" class="btn">Register</button>
+      <button id="login" class="btn primary">Login</button>
+    </div>
+
+    <p id="msg" class="small" style="margin-top:10px;"></p>
+    <p class="small">After login you’ll be redirected to <kbd>/app</kbd>.</p>
+  </div>
+
+<script>
+const $ = sel => document.querySelector(sel);
+const api = (path, opts={}) => {
+  opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
+  return fetch(path, opts);
+};
+const show = (txt, ok=false) => {
+  const el = $('#msg'); el.textContent = txt || '';
+  el.className = ok ? 'small success' : 'small error';
+};
+
+$('#register').onclick = async () => {
+  const email = $('#email').value.trim();
+  const password = $('#password').value;
+  try {
+    const r = await api('/auth/register', {method:'POST', body: JSON.stringify({email, password})});
+    if (r.status === 201 || r.status === 409) {
+      show(r.status===201 ? 'Registered ✔' : 'User exists, try login', true);
+    } else {
+      const data = await r.json().catch(()=>({detail:r.statusText}));
+      show('Register error: ' + (data.detail || r.statusText));
+    }
+  } catch (e) { show('Network error'); }
+};
+
+$('#login').onclick = async () => {
+  const email = $('#email').value.trim();
+  const password = $('#password').value;
+  try {
+    const r = await api('/auth/login', {method:'POST', body: JSON.stringify({email, password})});
+    const data = await r.json();
+    if (r.ok && data.access_token) {
+      localStorage.setItem('token', data.access_token);
+      location.href = '/app';
+    } else {
+      show('Login failed: ' + (data.detail || r.statusText));
+    }
+  } catch (e) { show('Network error'); }
+};
+</script>
+</body>
+</html>

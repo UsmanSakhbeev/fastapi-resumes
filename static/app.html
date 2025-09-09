@@ -1,0 +1,171 @@
+<script>
+// Показываем понятное сообщение, если нет токена
+if (!localStorage.getItem('token')) {
+  document.body.innerHTML = `
+    <div class="container">
+      <h1>Not signed in</h1>
+      <p class="small">Please <a href="/">sign in</a> first.</p>
+    </div>
+  `;
+}
+
+// Поймать и показать любые JS-ошибки нашего кода (не расширений)
+window.addEventListener('error', e => {
+  console.error('JS error:', e.error || e.message);
+  const box = document.getElementById('msg') || document.body.appendChild(document.createElement('p'));
+  box.id = 'msg'; box.className = 'small error';
+  box.textContent = 'JS error: ' + (e.message || e.error);
+});
+</script>
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Resumes – App</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="container">
+    <div class="toolbar">
+      <h1>Resumes</h1>
+      <div>
+        <span id="who" class="small"></span>
+        <button id="logout" class="btn">Logout</button>
+      </div>
+    </div>
+
+    <section>
+      <h2>Create</h2>
+      <div class="row">
+        <input id="newTitle" class="input" placeholder="Title">
+        <button id="create" class="btn primary">Add</button>
+      </div>
+      <div style="margin-top:8px;">
+        <textarea id="newContent" class="input" placeholder="Content..."></textarea>
+      </div>
+    </section>
+
+    <section style="margin-top:24px;">
+      <h2>My resumes</h2>
+      <div id="list" class="list"></div>
+    </section>
+
+    <section id="editorSec" style="display:none; margin-top:24px;">
+      <h2>Edit</h2>
+      <div class="row">
+        <input id="edTitle" class="input">
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button id="save" class="btn primary">Save</button>
+          <button id="del" class="btn">Delete</button>
+        </div>
+      </div>
+      <div style="margin-top:8px;">
+        <textarea id="edContent" class="input"></textarea>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px;">
+        <button id="improve" class="btn">Improve</button>
+        <span id="improveMsg" class="small"></span>
+      </div>
+      <div id="improvedBox" class="card" style="display:none; margin-top:8px;"></div>
+    </section>
+
+    <p id="msg" class="small" style="margin-top:12px;"></p>
+  </div>
+
+<script>
+const $ = s => document.querySelector(s);
+const token = localStorage.getItem('token');
+if(!token){ location.href = '/'; }
+
+const api = (path, opts={}) => {
+  opts.headers = Object.assign({'Content-Type':'application/json','Authorization':`Bearer ${token}`}, opts.headers||{});
+  return fetch(path, opts);
+};
+const note = (m, ok=false)=>{ const el=$('#msg'); el.textContent=m||''; el.className= ok?'small success':'small error'; };
+
+let current = null;
+
+async function me(){
+  const r = await api('/auth/me');
+  if(r.status===401){ localStorage.removeItem('token'); location.href='/'; return; }
+  const u = await r.json();
+  $('#who').textContent = u.email;
+}
+async function loadList(){
+  const r = await api('/resumes');
+  if(!r.ok){ note('Load error: '+r.statusText); return; }
+  const arr = await r.json();
+  const list = $('#list');
+  list.innerHTML = '';
+  arr.forEach(it=>{
+    const div = document.createElement('div');
+    div.className='card';
+    div.innerHTML = `<strong>${it.title}</strong><div class="small">#${it.id}</div>`;
+    div.onclick = ()=> openEditor(it.id);
+    list.appendChild(div);
+  });
+}
+
+async function createResume(){
+  const title = $('#newTitle').value.trim();
+  const content = $('#newContent').value.trim();
+  if(!title || !content){ note('Title & content required'); return; }
+  const r = await api('/resumes', {method:'POST', body: JSON.stringify({title, content})});
+  if(r.ok){ $('#newTitle').value=''; $('#newContent').value=''; await loadList(); note('Created ✔', true);}
+  else { const d=await r.json().catch(()=>({detail:r.statusText})); note('Create error: '+(d.detail||r.statusText)); }
+}
+
+async function openEditor(id){
+  const r = await api(`/resumes/${id}`);
+  if(!r.ok){ note('Load resume error'); return; }
+  const it = await r.json();
+  current = it;
+  $('#edTitle').value = it.title;
+  $('#edContent').value = it.content;
+  $('#editorSec').style.display = '';
+  $('#improvedBox').style.display='none';
+  $('#improveMsg').textContent='';
+}
+
+async function save(){
+  if(!current) return;
+  const title = $('#edTitle').value.trim();
+  const content = $('#edContent').value.trim();
+  const r = await api(`/resumes/${current.id}`, {method:'PATCH', body: JSON.stringify({title, content})});
+  if(r.ok){ await loadList(); note('Saved ✔', true); }
+  else { const d=await r.json().catch(()=>({detail:r.statusText})); note('Save error: '+(d.detail||r.statusText)); }
+}
+
+async function del(){
+  if(!current) return;
+  if(!confirm('Delete this resume?')) return;
+  const r = await api(`/resumes/${current.id}`, {method:'DELETE'});
+  if(r.status===204){ current=null; $('#editorSec').style.display='none'; await loadList(); note('Deleted ✔', true); }
+  else { note('Delete error'); }
+}
+
+async function improve(){
+  if(!current) return;
+  $('#improveMsg').textContent = 'Improving...';
+  const r = await api(`/resumes/${current.id}/improve`, {method:'POST', body: JSON.stringify({})});
+  const d = await r.json().catch(()=>({}));
+  if(r.ok){
+    $('#improvedBox').style.display='';
+    $('#improvedBox').textContent = d.improved_text || '(no text)';
+    $('#improveMsg').textContent = 'Done ✔';
+  } else {
+    $('#improveMsg').textContent = 'Error';
+  }
+}
+
+$('#create').onclick = createResume;
+$('#save').onclick = save;
+$('#del').onclick = del;
+$('#improve').onclick = improve;
+$('#logout').onclick = ()=>{ localStorage.removeItem('token'); location.href='/'; };
+
+me().then(loadList);
+</script>
+</body>
+</html>
