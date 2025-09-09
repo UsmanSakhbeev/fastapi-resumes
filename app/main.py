@@ -6,6 +6,9 @@ from pathlib import Path
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.core.logging import setup_logging
+setup_logging()
+
 app = FastAPI(title="Resumes API", version="0.1.0")
 
 app.add_middleware(
