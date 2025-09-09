@@ -9,6 +9,12 @@ from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.resume import ResumeCreate, ResumeUpdate, ResumeRead
 from app.security.jwt import get_current_user
+from app.models.resume_improvement import ResumeImprovement
+from app.schemas.resume import (
+    ResumeCreate, ResumeUpdate, ResumeRead,
+    ResumeImproveRequest, ResumeImproveResponse, ResumeImprovementRead
+)
+
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
 
@@ -87,3 +93,40 @@ def delete_resume(
     db.delete(resume)
     db.commit()
     return None
+
+@router.post("/{resume_id}/improve", response_model=ResumeImproveResponse)
+def improve_resume(
+    resume_id: int,
+    payload: ResumeImproveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    resume = _get_own_resume_or_404(db, resume_id, current_user.id)
+    text_to_improve = (payload.text or resume.content).strip()
+    improved = f"{text_to_improve} [Improved]"
+
+    rec = ResumeImprovement(
+        resume_id=resume.id,
+        user_id=current_user.id,
+        original_text=text_to_improve,
+        improved_text=improved,
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+
+    return ResumeImproveResponse(resume_id=resume.id, improved_text=improved, history_id=rec.id)
+
+@router.get("/{resume_id}/improvements", response_model=list[ResumeImprovementRead])
+def list_improvements(
+    resume_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    resume = _get_own_resume_or_404(db, resume_id, current_user.id)
+    items = db.execute(
+        select(ResumeImprovement)
+        .where(ResumeImprovement.resume_id == resume.id)
+        .order_by(ResumeImprovement.created_at.desc())
+    ).scalars().all()
+    return items
